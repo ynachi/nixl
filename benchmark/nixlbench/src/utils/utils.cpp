@@ -261,6 +261,9 @@ NB_ARG_STRING(
     "API type for POSIX operations [AIO, URING, POSIXAIO] (only used with POSIX backend)");
 NB_ARG_INT32(posix_ios_pool_size, 65536, "IO pool size for POSIX operations (default: 65536)");
 NB_ARG_INT32(posix_kernel_queue_size, 256, "Kernel queue size for AIO and URING (default: 256)");
+NB_ARG_INT32(posix_num_queues,
+             0,
+             "Number of POSIX I/O queues (default: 0 = match num_threads)");
 
 // DOCA GPUNetIO options - only used when backend is DOCA GPUNetIO
 NB_ARG_STRING(
@@ -439,6 +442,7 @@ int xferBenchConfig::num_files = 0;
 std::string xferBenchConfig::posix_api_type = "";
 int xferBenchConfig::posix_ios_pool_size = 0;
 int xferBenchConfig::posix_kernel_queue_size = 0;
+int xferBenchConfig::posix_num_queues = 0;
 std::string xferBenchConfig::filepath = "";
 std::string xferBenchConfig::filenames = "";
 bool xferBenchConfig::storage_enable_direct = false;
@@ -788,6 +792,7 @@ xferBenchConfig::loadParams(void) {
             }
             posix_ios_pool_size = NB_ARG(posix_ios_pool_size);
             posix_kernel_queue_size = NB_ARG(posix_kernel_queue_size);
+            posix_num_queues = NB_ARG(posix_num_queues);
         }
 
         // Load DOCA-specific configurations if backend is DOCA
@@ -1238,6 +1243,8 @@ xferBenchConfig::printConfig() {
                         std::to_string(posix_ios_pool_size));
             printOption("POSIX kernel queue size (--posix_kernel_queue_size=N)",
                         std::to_string(posix_kernel_queue_size));
+            printOption("POSIX num queues (--posix_num_queues=N)",
+                        std::to_string(posix_num_queues > 0 ? posix_num_queues : num_threads));
         }
 
         // Print OBJ options if backend is OBJ

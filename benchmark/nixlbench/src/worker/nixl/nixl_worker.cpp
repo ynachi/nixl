@@ -279,6 +279,10 @@ xferBenchNixlWorker::xferBenchNixlWorker(const std::vector<std::string> &devices
             backend_params["ios_pool_size"] = std::to_string(xferBenchConfig::posix_ios_pool_size);
             backend_params["kernel_queue_size"] =
                 std::to_string(xferBenchConfig::posix_kernel_queue_size);
+            const int effective_num_queues = xferBenchConfig::posix_num_queues > 0 ?
+                xferBenchConfig::posix_num_queues :
+                xferBenchConfig::num_threads;
+            backend_params["num_queues"] = std::to_string(effective_num_queues);
         } else {
             std::cout << "POSIX backend with plugin parameters from raw CLI" << std::endl;
         }

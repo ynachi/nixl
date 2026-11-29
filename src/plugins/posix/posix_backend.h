@@ -18,6 +18,7 @@
 #ifndef NIXL_SRC_PLUGINS_POSIX_POSIX_BACKEND_H
 #define NIXL_SRC_PLUGINS_POSIX_POSIX_BACKEND_H
 
+#include <atomic>
 #include <exception>
 #include <memory>
 #include <string>
@@ -25,6 +26,7 @@
 #include <vector>
 
 #include "backend/backend_engine.h"
+#include "common/nixl_log.h"
 #include "file/file_path_mode.h"
 #include "io_queue.h"
 #include "sync.h"
@@ -32,13 +34,32 @@
 // POSIX reuses the shared owned-fd base (path-mode devId stored for dereg).
 using nixlPosixFileMD = nixlFilePathMD;
 
+struct alignas(64) nixlPosixQueueShard {
+    std::unique_ptr<nixlPosixIOQueue> queue;
+    nixlLock lock;
+
+    nixlPosixQueueShard(std::unique_ptr<nixlPosixIOQueue> q, nixl_thread_sync_t sync_mode)
+        : queue(std::move(q)),
+          lock(sync_mode) {}
+};
+
 class nixlPosixBackendReqH : public nixlBackendReqH {
 public:
     nixlPosixBackendReqH(const nixl_xfer_op_t &operation,
                          const nixl_meta_dlist_t &local,
                          const nixl_meta_dlist_t &remote,
                          std::unique_ptr<nixlPosixIOQueue> &io_queue);
+    nixlPosixBackendReqH(const nixl_xfer_op_t &operation,
+                         const nixl_meta_dlist_t &local,
+                         const nixl_meta_dlist_t &remote,
+                         nixlPosixQueueShard &shard);
     ~nixlPosixBackendReqH() {};
+
+    nixlLock &
+    shardLock() const {
+        NIXL_ASSERT(shard_ != nullptr);
+        return shard_->lock;
+    }
 
     nixl_status_t
     postXfer();
@@ -94,14 +115,14 @@ private:
     bool cancellation_requested_ = false; // Set when cancellation begins for this transfer
     unsigned cancels_expected_ = 0; // Cancellations expected for this request
     unsigned cancels_seen_ = 0; // Cancellations completed for this request
+    nixlPosixQueueShard *shard_ = nullptr; // Assigned queue shard (non-null for engine requests)
     std::unique_ptr<nixlPosixIOQueue> &io_queue_; // Async I/O queue instance
 };
 
 class nixlPosixEngine : public nixlBackendEngine {
 private:
     std::string_view io_queue_type_;
-    mutable std::unique_ptr<nixlPosixIOQueue> io_queue_;
-    mutable nixlLock io_queue_lock_;
+    mutable std::vector<std::unique_ptr<nixlPosixQueueShard>> io_queues_;
     nixl::PathModeDevIdRegistry path_mode_devids_;
 
 public:

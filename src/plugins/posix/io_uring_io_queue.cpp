@@ -288,6 +288,10 @@ nixlPosixIOQueueUring::driveSubmissions(void) {
 
     prepareSQEs();
 
+    if (io_uring_sq_ready(&uring) == 0) {
+        return NIXL_IN_PROG;
+    }
+
     int ret = io_uring_submit(&uring);
     if (ret >= 0 || ret == -EAGAIN || ret == -EBUSY || ret == -EINTR) {
         return NIXL_IN_PROG;
