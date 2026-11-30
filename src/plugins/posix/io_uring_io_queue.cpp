@@ -123,12 +123,13 @@ private:
 
     struct io_uring uring; // The io_uring instance for async I/O operations
     bool terminal_error_ = false;
-    std::list<nixlPosixIoUringIO *> cancels_to_submit_;
+    nixlPosixBoundedDeque<nixlPosixIoUringIO *> cancels_to_submit_;
     std::vector<nixlPosixIoUringCancel> cancels_;
 };
 
 nixlPosixIOQueueUring::nixlPosixIOQueueUring(uint32_t ios_pool_size, uint32_t kernel_queue_size)
     : nixlPosixIOQueueImpl<nixlPosixIoUringIO>(ios_pool_size, kernel_queue_size),
+      cancels_to_submit_(ios_.size()),
       cancels_(ios_.size()) {
     for (size_t i = 0; i < ios_.size(); i++) {
         cancels_[i].io_ = &ios_[i];
@@ -183,18 +184,16 @@ nixlPosixIOQueueUring::prepareSQEs(void) {
 
 void
 nixlPosixIOQueueUring::failQueuedIOs(void *ctx) {
-    for (auto it = ios_to_submit_.begin(); it != ios_to_submit_.end();) {
-        nixlPosixIoUringIO *io = *it;
+    ios_to_submit_.removeIf([this, ctx](nixlPosixIoUringIO *io) {
         if (io->ctx_ != ctx) {
-            ++it;
-            continue;
+            return false;
         }
         if (io->clb_) {
             io->clb_(io->ctx_, 0, 1);
         }
-        it = ios_to_submit_.erase(it);
         free_ios_.push_back(io);
-    }
+        return true;
+    });
 }
 
 void

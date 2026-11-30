@@ -336,16 +336,14 @@ nixlPosixIOQueueLinuxAIO::isTerminalSubmitError(int error) {
 
 void
 nixlPosixIOQueueLinuxAIO::failQueuedIOs(void *ctx) {
-    for (auto it = ios_to_submit_.begin(); it != ios_to_submit_.end();) {
-        nixlPosixLinuxAioIO *io = *it;
+    ios_to_submit_.removeIf([this, ctx](nixlPosixLinuxAioIO *io) {
         if (ctx && io->ctx_ != ctx) {
-            ++it;
-            continue;
+            return false;
         }
 
-        it = ios_to_submit_.erase(it);
         failIO(io);
-    }
+        return true;
+    });
 }
 
 void
